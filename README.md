@@ -72,7 +72,7 @@ third-party provider has banned it. **Not tracked** means stats.cc has never see
    runs the tests, packages the three files plus `SHA256SUMS.txt`, and publishes the release with the
    CHANGELOG section as its notes.
 
-To build locally instead (cross-compiled from Linux; needs `gcc-mingw-w64-x86-64 nsis msitools
+To build locally instead (cross-compiled from Linux; needs `gcc-mingw-w64-x86-64 nsis msitools wixl
 librsvg2-bin` and `rustup target add x86_64-pc-windows-gnu`):
 
 ```sh
