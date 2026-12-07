@@ -10,6 +10,37 @@ Written in Rust with [egui](https://github.com/emilk/egui). Light, dark or follo
 Download from the [Releases](https://github.com/imluvvr/R6Fixer/releases) page: a standalone `.exe`, an
 installer `.exe`, or an `.msi`. The app updates itself from the same page (Settings > Updates).
 
+## License
+
+[MIT](LICENSE).
+
+## Code signing policy
+
+Release builds are produced by GitHub Actions from this repository and signed through the
+[SignPath Foundation](https://signpath.org/) open-source program (setup and procedure:
+[docs/signing.md](docs/signing.md)).
+
+> **Status:** signing is being set up and the project has not been approved by SignPath Foundation yet.
+> Until it is, releases are **unsigned** and say so in their notes.
+
+Once approved: *Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/).*
+
+**Roles**
+
+- Committers and reviewers: [imluvvr](https://github.com/imluvvr)
+- Approvers (release signing requests): [imluvvr](https://github.com/imluvvr)
+
+**Privacy policy.** R6Fixer has no telemetry or analytics and sends nothing to any server of its own. The
+network requests it makes are:
+
+- ban checks: the Ubisoft profile IDs found on this PC are sent to the stats.cc API (`api.stats.cc`), when
+  you press *Check ban status* and also automatically when the app starts or refreshes the user list;
+- update checks: a request to the GitHub releases API on startup (switch off in Settings), and a download
+  from this repository's releases when you choose to update.
+
+The stats.cc API key, if you set one, is kept in the Windows Credential Manager and is only sent to stats.cc.
+
 ## Build and run
 
 ```sh

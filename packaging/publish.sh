@@ -22,8 +22,8 @@ for f in "${assets[@]}"; do [[ -f "$f" ]] || { echo "missing $f - run packaging/
 [[ -z "$(git status --porcelain)" ]] || { echo "working tree has uncommitted changes" >&2; exit 1; }
 
 # This version's section of CHANGELOG.md, without its heading.
-notes="$(awk -v v="## $version" 'index($0, v) == 1 {on=1; next} /^## / {on=0} on' CHANGELOG.md)"
-[[ -n "$notes" ]] || { echo "no '## $version' section in CHANGELOG.md" >&2; exit 1; }
+notes="$(packaging/release-notes.sh "$version")"
+[[ -n "$notes" ]] || { echo "empty '## $version' section in CHANGELOG.md" >&2; exit 1; }
 
 echo "repo:    $repo"; echo "branch:  $branch ($(git rev-parse --short HEAD))"; echo "tag:     $tag (pre-release)"
 printf 'assets:  %s\n' "${assets[@]}"

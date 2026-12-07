@@ -1,0 +1,179 @@
+name: Release
+
+# Pushing a tag like v0.3.1 builds the app on Windows (MSVC), signs it, packages the installers,
+# signs those, and publishes a GitHub release whose notes come from CHANGELOG.md. A release is a
+# pre-release when its CHANGELOG heading says "(pre-release)".
+#
+# Signing uses SignPath (see docs/signing.md). Until SIGNPATH_ORGANIZATION_ID (variable) and
+# SIGNPATH_API_TOKEN (secret) are configured the workflow still runs and publishes UNSIGNED files,
+# and says so in the release notes.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and publish (e.g. v0.3.1)"
+        required: true
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: Build and test (Windows, MSVC)
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Tag must match Cargo.toml
+        id: version
+        shell: bash
+        run: |
+          version="${TAG#v}"
+          cargo_version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          if [[ "$version" != "$cargo_version" ]]; then
+            echo "::error::tag $TAG does not match Cargo.toml version $cargo_version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-exe
+          path: target/release/r6fixer.exe
+          if-no-files-found: error
+
+  release:
+    name: Sign, package and publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release
+      actions: read # SignPath reads this run's artifacts
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+      SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG || 'R6Fixer' }}
+      SIGNPATH_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Is signing configured?
+        id: signing
+        run: |
+          if [[ -n "$SIGNPATH_API_TOKEN" && -n "$SIGNPATH_ORGANIZATION_ID" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::SignPath is not configured; this release will be UNSIGNED (see docs/signing.md)"
+          fi
+
+      - name: Install packaging tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nsis msitools
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-exe
+          path: unsigned
+
+      # --- 1. sign r6fixer.exe ---------------------------------------------------------------
+      - name: Upload exe for signing
+        if: steps.signing.outputs.enabled == 'true'
+        id: upload-exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: exe-to-sign
+          path: unsigned/r6fixer.exe
+      - name: Sign r6fixer.exe
+        if: steps.signing.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: exe
+          github-artifact-id: ${{ steps.upload-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-exe
+
+      # --- 2. package installers around the (signed) exe ---------------------------------------
+      - name: Package
+        run: |
+          if [[ "${{ steps.signing.outputs.enabled }}" == "true" ]]; then exe=signed-exe/r6fixer.exe; else exe=unsigned/r6fixer.exe; fi
+          R6_EXE="$exe" R6_NO_CHECKSUMS=1 packaging/build.sh
+
+      # --- 3. sign the installers ----------------------------------------------------------------
+      - name: Upload installers for signing
+        if: steps.signing.outputs.enabled == 'true'
+        id: upload-installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-to-sign
+          path: |
+            dist/R6Fixer-*-setup-x64.exe
+            dist/R6Fixer-*-x64.msi
+      - name: Sign installers
+        if: steps.signing.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: installers
+          github-artifact-id: ${{ steps.upload-installers.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-installers
+      - name: Use the signed installers
+        if: steps.signing.outputs.enabled == 'true'
+        run: cp -f signed-installers/R6Fixer-*-setup-x64.exe signed-installers/R6Fixer-*-x64.msi dist/
+
+      # --- 4. checksums (after signing: the updater verifies the files exactly as published) ---
+      - name: Checksums
+        run: packaging/checksums.sh dist
+
+      # --- 5. publish -------------------------------------------------------------------------
+      - name: Publish release
+        run: |
+          notes=release-notes.md
+          packaging/release-notes.sh "$VERSION" > "$notes"
+          prerelease=()
+          title="R6Fixer $VERSION"
+          if packaging/release-notes.sh "$VERSION" --is-prerelease; then
+            prerelease=(--prerelease)
+            title="$title (pre-release)"
+          fi
+          if [[ "${{ steps.signing.outputs.enabled }}" != "true" ]]; then
+            { echo '> **These files are not code-signed**, so Windows SmartScreen will warn when you run them.'; echo; cat "$notes"; } > "$notes.tmp"
+            mv "$notes.tmp" "$notes"
+          fi
+          files=(dist/R6Fixer-*-standalone-x64.exe dist/R6Fixer-*-setup-x64.exe dist/R6Fixer-*-x64.msi dist/SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+            gh release edit "$TAG" --title "$title" --notes-file "$notes" "${prerelease[@]}"
+          else
+            # Draft first, so the in-app updater never sees a release that is still uploading.
+            gh release create "$TAG" "${files[@]}" --draft --verify-tag --title "$title" --notes-file "$notes" "${prerelease[@]}"
+            gh release edit "$TAG" --draft=false
+          fi

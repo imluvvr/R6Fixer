@@ -7,6 +7,10 @@
 #
 # Needs: rust + the x86_64-pc-windows-gnu target + mingw-w64 (to cross-compile), nsis, msitools.
 #   apt install gcc-mingw-w64-x86-64 nsis msitools   &&   rustup target add x86_64-pc-windows-gnu
+#
+# CI (.github/workflows/release.yml) builds and signs r6fixer.exe on Windows first and then runs this
+# with R6_EXE=<that exe>, which skips the cargo build and packages the given executable instead.
+# Checksums are then written separately (packaging/checksums.sh) once the installers are signed.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,8 +22,13 @@ target=x86_64-pc-windows-gnu
 dist="$root/dist"
 
 # R6_FEATURES is for the update end-to-end test build only; releases use no extra features.
-cargo build --release --locked --target "$target" ${R6_FEATURES:+--features "$R6_FEATURES"}
-exe="${CARGO_TARGET_DIR:-$root/target}/$target/release/r6fixer.exe"
+if [[ -n "${R6_EXE:-}" ]]; then
+  exe="$(readlink -f "$R6_EXE")"
+  [[ -f "$exe" ]] || { echo "R6_EXE=$R6_EXE does not exist" >&2; exit 1; }
+else
+  cargo build --release --locked --target "$target" ${R6_FEATURES:+--features "$R6_FEATURES"}
+  exe="${CARGO_TARGET_DIR:-$root/target}/$target/release/r6fixer.exe"
+fi
 
 rm -rf "$dist"
 mkdir -p "$dist" "$dist/.stage"
@@ -36,7 +45,8 @@ printf msi > "$dist/.stage/install-type"
   -o "$dist/R6Fixer-$version-x64.msi" r6fixer.wxs)
 rm -rf "$dist/.stage"
 
-(cd "$dist" && sha256sum "R6Fixer-$version-"* > SHA256SUMS.txt)
+if [[ -z "${R6_NO_CHECKSUMS:-}" ]]; then
+  packaging/checksums.sh "$dist"
+fi
 echo
 ls -l "$dist"
-cat "$dist/SHA256SUMS.txt"

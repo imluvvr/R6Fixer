@@ -21,6 +21,8 @@ a **pre-release** while it gets real-world testing.
 - **Three ways to get it**: a standalone `.exe`, an installer `.exe`, and an `.msi` for managed/enterprise
   installs. Each updates itself in the way that matches how it was installed.
 - **Your stats.cc API key is stored in the Windows Credential Manager**, not in a file.
+- **Open source under the MIT licence**, with releases built, tested and (once signing is approved) code-signed
+  by GitHub Actions on Windows.
 
 ### Accounts and ban status
 
@@ -42,6 +44,16 @@ a **pre-release** while it gets real-world testing.
 - Updates are only downloaded from this project's GitHub release assets, verified against `SHA256SUMS.txt`,
   and discarded if they do not match. A download that fails verification is deleted, not run.
 
+### Build and signing pipeline
+
+- Tagged releases are built with MSVC on GitHub's Windows runners, tested, packaged, and published with these
+  notes (`.github/workflows/release.yml`). Pull requests and pushes run formatting, clippy and tests.
+- The pipeline signs the exe and both installers through SignPath Foundation's free open-source program as soon
+  as the project is approved (see `docs/signing.md`); until then it publishes unsigned files and says so.
+- After the first signed release, the updater only accepts updates signed by the same publisher as the running
+  app, in addition to the SHA-256 check. Unsigned builds, like this one, can still update to the first signed
+  release.
+
 ### Updating
 
 - **Standalone exe**: replaced in place, then relaunched.
@@ -60,8 +72,9 @@ a **pre-release** while it gets real-world testing.
 
 ### Known limitations
 
-- **The files are not code-signed**, so Windows SmartScreen may warn on first run ("Windows protected your PC" >
-  More info > Run anyway).
+- **The files are not code-signed yet** (signing is being set up, see above), so Windows SmartScreen may warn on
+  first run ("Windows protected your PC" > More info > Run anyway). Even signed files get that warning until
+  they have built up reputation.
 - This pre-release has been verified by unit tests, by running the real update flow for all three install types
   under Wine, and by checking the live stats.cc API. It has not yet had broad testing on physical Windows
   machines. Please report anything odd.
