@@ -33,8 +33,7 @@ pub struct Settings {
     pub theme: ThemeChoice,
     /// Look for a newer version when the app starts.
     pub check_for_updates: bool,
-    /// Offer GitHub pre-releases as updates too. On by default while every release is a
-    /// pre-release; flip the default once stable releases exist.
+    /// Offer GitHub pre-releases as updates too. Off by default: stable releases only.
     pub include_prereleases: bool,
     /// The stats.cc API key as 0.2.x stored it, in plain text. It is only ever read, to move it
     /// into the secret vault ([`Settings::migrate_legacy_key`]); once moved it is cleared and
@@ -48,7 +47,7 @@ impl Default for Settings {
         Self {
             theme: ThemeChoice::default(),
             check_for_updates: true,
-            include_prereleases: true,
+            include_prereleases: false,
             statscc_api_key: String::new(),
         }
     }
@@ -144,7 +143,7 @@ mod tests {
         fs::write(&path, r#"{"theme":"light","future_field":1}"#).unwrap();
         let loaded = Settings::load_from(&path);
         assert_eq!(loaded.theme, ThemeChoice::Light);
-        assert!(loaded.check_for_updates && loaded.include_prereleases);
+        assert!(loaded.check_for_updates && !loaded.include_prereleases);
     }
 
     /// Pretends to be a persistent store (Credential Manager) while keeping values in memory.

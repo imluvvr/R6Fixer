@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Write dist/SHA256SUMS.txt for the release files. Run this AFTER signing: the in-app updater
-# verifies downloads against these hashes, so they must describe the files as published.
+# Write dist/SHA256SUMS.txt for the release files. The in-app updater verifies downloads against
+# these hashes, so they must describe the files exactly as published.
 set -euo pipefail
 dist="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/dist}"
 cd "$dist"

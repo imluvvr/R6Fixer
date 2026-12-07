@@ -9,7 +9,6 @@
 
 pub mod apply;
 pub mod github;
-pub mod signature;
 
 use std::fmt;
 use std::path::PathBuf;
@@ -100,8 +99,6 @@ pub enum UpdateError {
     },
     /// The asset is missing from `SHA256SUMS.txt`.
     NoChecksum(String),
-    /// The update's code signature is missing, invalid, or from a different publisher.
-    BadSignature(String),
     /// A URL outside this project's GitHub releases.
     Untrusted(String),
     Io(String),
@@ -119,7 +116,6 @@ impl fmt::Display for UpdateError {
                 f.write_str("the downloaded update does not match its published checksum, so it was discarded")
             }
             Self::NoChecksum(name) => write!(f, "the release has no checksum for {name}"),
-            Self::BadSignature(m) => write!(f, "signature check failed: {m}"),
             Self::Untrusted(url) => write!(f, "refusing to download from {url}"),
             Self::Io(m) => write!(f, "could not write the update: {m}"),
             Self::Unsupported(m) => f.write_str(m),

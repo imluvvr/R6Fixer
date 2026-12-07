@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon-256.png" alt="R6Fixer icon" width="128"></p>
+
 # R6Fixer
 
 A Windows tool for Rainbow Six Siege: find the Ubisoft accounts on this PC, see which are banned,
@@ -14,24 +16,9 @@ installer `.exe`, or an `.msi`. The app updates itself from the same page (Setti
 
 [MIT](LICENSE).
 
-## Code signing policy
+## Privacy
 
-Release builds are produced by GitHub Actions from this repository and signed through the
-[SignPath Foundation](https://signpath.org/) open-source program (setup and procedure:
-[docs/signing.md](docs/signing.md)).
-
-> **Status:** signing is being set up and the project has not been approved by SignPath Foundation yet.
-> Until it is, releases are **unsigned** and say so in their notes.
-
-Once approved: *Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/).*
-
-**Roles**
-
-- Committers and reviewers: [imluvvr](https://github.com/imluvvr)
-- Approvers (release signing requests): [imluvvr](https://github.com/imluvvr)
-
-**Privacy policy.** R6Fixer has no telemetry or analytics and sends nothing to any server of its own. The
+R6Fixer has no telemetry or analytics and sends nothing to any server of its own. The
 network requests it makes are:
 
 - ban checks: the Ubisoft profile IDs found on this PC are sent to the stats.cc API (`api.stats.cc`), when
@@ -79,14 +66,23 @@ third-party provider has banned it. **Not tracked** means stats.cc has never see
 
 ## Releasing
 
+1. Bump `version` in `Cargo.toml` (plain `x.y.z`, the MSI cannot carry pre-release tags) and add a
+   `## x.y.z` section to `CHANGELOG.md`. Put `(pre-release)` in the heading for a pre-release.
+2. Push a tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. `.github/workflows/release.yml` builds with MSVC,
+   runs the tests, packages the three files plus `SHA256SUMS.txt`, and publishes the release with the
+   CHANGELOG section as its notes.
+
+To build locally instead (cross-compiled from Linux; needs `gcc-mingw-w64-x86-64 nsis msitools
+librsvg2-bin` and `rustup target add x86_64-pc-windows-gnu`):
+
 ```sh
 packaging/build.sh        # -> dist/: standalone exe, setup exe, MSI, SHA256SUMS.txt
+packaging/publish.sh      # upload dist/ as a GitHub release (uses GH_TOKEN or `gh auth login`)
 ```
 
-Needs `gcc-mingw-w64-x86-64 nsis msitools` and `rustup target add x86_64-pc-windows-gnu`. Versions must be
-plain `x.y.z` (the MSI cannot carry pre-release tags); mark pre-releases with GitHub's pre-release flag.
 The updater expects the asset names `R6Fixer-<v>-standalone-x64.exe`, `R6Fixer-<v>-setup-x64.exe`,
-`R6Fixer-<v>-x64.msi` and `SHA256SUMS.txt`.
+`R6Fixer-<v>-x64.msi` and `SHA256SUMS.txt`. The icon is generated from `assets/icon.svg` by
+`assets/make-icons.sh`.
 
 `xvfb-run -a packaging/e2e-update.sh` runs the real update flow under Wine for all three install types
 against a local fake GitHub (needs `wine` with 32-bit support, `xvfb`, `python3`).

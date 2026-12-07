@@ -1,28 +1,28 @@
 # Changelog
 
-## 0.3.0 (pre-release)
+## 4.0.0
 
-R6Fixer is now a native Windows app written in Rust, with a new ban-check source, secure key storage,
-a light/dark theme and an automatic updater. This is the first release of the rewrite and is published as
-a **pre-release** while it gets real-world testing.
+R6Fixer is now a native Windows app written in Rust. It replaces the Python version (1.x to 3.x) with a
+faster, self-contained program that checks bans reliably, keeps your API key safe, looks right in light and
+dark mode, and updates itself.
 
 ### Highlights
 
 - **Rewritten in Rust** with a native [egui](https://github.com/emilk/egui) interface: one self-contained
-  `.exe`, no Python or other runtime, background tasks so the window never freezes while PowerShell, the
+  `.exe`, no Python or other runtime, and background tasks so the window never freezes while PowerShell, the
   network or the disk is busy.
 - **Reliable ban checks.** Bans now come from the official stats.cc API, looked up by Ubisoft profile ID, ten
   accounts per request and several requests in parallel. No more scraping, simulated browsers, captchas or
   rate-limit lockouts.
 - **Light, dark or follow-the-system theme**, switchable from the header and remembered between runs.
+- **A new app icon**, used for the window, taskbar, shortcuts, installers and file properties.
 - **Automatic updates** with one-click "Update and restart". Updates are checked on startup, downloaded from
-  this repository's releases, verified against the published SHA-256 checksums and the app relaunches itself
+  this repository's releases, verified against the published SHA-256 checksums, and the app relaunches itself
   into the new version.
-- **Three ways to get it**: a standalone `.exe`, an installer `.exe`, and an `.msi` for managed/enterprise
-  installs. Each updates itself in the way that matches how it was installed.
+- **Three ways to get it**: a standalone `.exe`, an installer `.exe`, and an `.msi` for managed installs. Each
+  updates itself in the way that matches how it was installed.
 - **Your stats.cc API key is stored in the Windows Credential Manager**, not in a file.
-- **Open source under the MIT licence**, with releases built, tested and (once signing is approved) code-signed
-  by GitHub Actions on Windows.
+- **Open source under the MIT licence.**
 
 ### Accounts and ban status
 
@@ -44,23 +44,14 @@ a **pre-release** while it gets real-world testing.
 - Updates are only downloaded from this project's GitHub release assets, verified against `SHA256SUMS.txt`,
   and discarded if they do not match. A download that fails verification is deleted, not run.
 
-### Build and signing pipeline
-
-- Tagged releases are built with MSVC on GitHub's Windows runners, tested, packaged, and published with these
-  notes (`.github/workflows/release.yml`). Pull requests and pushes run formatting, clippy and tests.
-- The pipeline signs the exe and both installers through SignPath Foundation's free open-source program as soon
-  as the project is approved (see `docs/signing.md`); until then it publishes unsigned files and says so.
-- After the first signed release, the updater only accepts updates signed by the same publisher as the running
-  app, in addition to the SHA-256 check. Unsigned builds, like this one, can still update to the first signed
-  release.
-
 ### Updating
 
 - **Standalone exe**: replaced in place, then relaunched.
 - **Setup installer**: the new installer runs silently over the old one (Add/Remove Programs shows the new
   version), then the app relaunches.
 - **MSI**: the new MSI is installed as a major upgrade, then the app relaunches.
-- Settings: choose whether to check on startup, whether to include pre-releases, or check on demand.
+- Settings: choose whether to check on startup, whether to include pre-releases (off by default), or check on
+  demand.
 
 ### Other changes from the Python version
 
@@ -72,21 +63,17 @@ a **pre-release** while it gets real-world testing.
 
 ### Known limitations
 
-- **The files are not code-signed yet** (signing is being set up, see above), so Windows SmartScreen may warn on
-  first run ("Windows protected your PC" > More info > Run anyway). Even signed files get that warning until
-  they have built up reputation.
-- This pre-release has been verified by unit tests, by running the real update flow for all three install types
-  under Wine, and by checking the live stats.cc API. It has not yet had broad testing on physical Windows
-  machines. Please report anything odd.
-- Update integrity comes from HTTPS plus SHA-256 checksums published with the release. They are not yet signed
-  with a separate key.
+- **The files are not code-signed**, so Windows SmartScreen may warn on first run ("Windows protected your PC"
+  > More info > Run anyway), and some antivirus programs may be suspicious of an unsigned program that changes
+  network and power settings. The source is public, and every download is checked against `SHA256SUMS.txt`.
+- Update integrity comes from HTTPS plus the SHA-256 checksums published with the release.
 - Uninstalling removes the program only; your settings and saved stats.cc key are left in place.
 
 ### Files
 
 | File | What |
 | --- | --- |
-| `R6Fixer-0.3.0-standalone-x64.exe` | Single executable, no install |
-| `R6Fixer-0.3.0-setup-x64.exe` | Installer (per machine, Start menu shortcut, uninstaller). `/S` installs silently |
-| `R6Fixer-0.3.0-x64.msi` | MSI package for managed installs (`msiexec /i ... /qn`) |
+| `R6Fixer-4.0.0-standalone-x64.exe` | Single executable, no install |
+| `R6Fixer-4.0.0-setup-x64.exe` | Installer (per machine, Start menu shortcut, uninstaller). `/S` installs silently |
+| `R6Fixer-4.0.0-x64.msi` | MSI package for managed installs (`msiexec /i ... /qn`) |
 | `SHA256SUMS.txt` | Checksums for the three files above |

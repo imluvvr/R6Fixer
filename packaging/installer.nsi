@@ -1,6 +1,7 @@
 ; R6Fixer installer (NSIS). Built by packaging/build.sh:
 ;   makensis -DVERSION=0.3.0 -DEXE=path\r6fixer.exe -DOUTFILE=out.exe installer.nsi
 ;
+; Optional: -DICON=path\to\icon.ico for the installer/uninstaller icons.
 ; Silent install (used by the auto-updater):  setup.exe /S
 
 Unicode true
@@ -32,6 +33,11 @@ VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP} installer"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
+
+!ifdef ICON
+  !define MUI_ICON "${ICON}"
+  !define MUI_UNICON "${ICON}"
+!endif
 
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\r6fixer.exe"

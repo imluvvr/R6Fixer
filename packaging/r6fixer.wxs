@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- R6Fixer MSI (built with wixl from msitools; also valid WiX 3).
-     packaging/build.sh passes: -D Version=x.y.z -D Exe=<r6fixer.exe> -D Marker=<file containing "msi"> -->
+     packaging/build.sh passes: -D Version=x.y.z -D Exe=<r6fixer.exe> -D Marker=<file containing "msi"> -D Icon=<icon.ico> -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*" Name="R6Fixer" Language="1033" Version="$(var.Version)" Manufacturer="imluvvr"
            UpgradeCode="E6E4A703-12E4-4C35-9146-C735FDDF01E0">
@@ -10,6 +10,10 @@
     <!-- Installing a newer MSI over an older one replaces it (this is how the auto-updater works). -->
     <MajorUpgrade DowngradeErrorMessage="A newer version of R6Fixer is already installed."/>
     <Media Id="1" Cabinet="r6fixer.cab" EmbedCab="yes"/>
+
+    <!-- Icon shown in Add/Remove Programs. -->
+    <Icon Id="AppIcon.ico" SourceFile="$(var.Icon)"/>
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico"/>
 
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">

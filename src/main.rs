@@ -24,6 +24,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(APP_TITLE)
+            .with_icon(window_icon())
             .with_inner_size([1160.0, 820.0])
             .with_min_inner_size([940.0, 680.0]),
         ..Default::default()
@@ -41,4 +42,10 @@ fn arg_value(flag: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// The window/taskbar icon (the exe's own icon is embedded by build.rs).
+fn window_icon() -> egui::IconData {
+    eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon-256.png"))
+        .expect("assets/icon-256.png is a valid PNG")
 }

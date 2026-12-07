@@ -8,9 +8,8 @@
 # Needs: rust + the x86_64-pc-windows-gnu target + mingw-w64 (to cross-compile), nsis, msitools.
 #   apt install gcc-mingw-w64-x86-64 nsis msitools   &&   rustup target add x86_64-pc-windows-gnu
 #
-# CI (.github/workflows/release.yml) builds and signs r6fixer.exe on Windows first and then runs this
+# CI (.github/workflows/release.yml) builds r6fixer.exe on Windows (MSVC) first and then runs this
 # with R6_EXE=<that exe>, which skips the cargo build and packages the given executable instead.
-# Checksums are then written separately (packaging/checksums.sh) once the installers are signed.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,14 +33,14 @@ rm -rf "$dist"
 mkdir -p "$dist" "$dist/.stage"
 cp "$exe" "$dist/R6Fixer-$version-standalone-x64.exe"
 
-makensis -V2 -DVERSION="$version" -DEXE="$exe" -DOUTFILE="$dist/R6Fixer-$version-setup-x64.exe" \
-  packaging/installer.nsi
+makensis -V2 -DVERSION="$version" -DEXE="$exe" -DICON="$root/assets/icon.ico" \
+  -DOUTFILE="$dist/R6Fixer-$version-setup-x64.exe" packaging/installer.nsi
 
 # wixl resolves Source= relative to the .wxs, so build the MSI from a small staging directory.
 cp "$exe" "$dist/.stage/r6fixer.exe"
-cp packaging/r6fixer.wxs "$dist/.stage/"
+cp packaging/r6fixer.wxs assets/icon.ico "$dist/.stage/"
 printf msi > "$dist/.stage/install-type"
-(cd "$dist/.stage" && wixl -a x64 -D Version="$version" -D Exe=r6fixer.exe -D Marker=install-type \
+(cd "$dist/.stage" && wixl -a x64 -D Version="$version" -D Exe=r6fixer.exe -D Marker=install-type -D Icon=icon.ico \
   -o "$dist/R6Fixer-$version-x64.msi" r6fixer.wxs)
 rm -rf "$dist/.stage"
 
