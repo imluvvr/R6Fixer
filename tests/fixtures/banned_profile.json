@@ -1,0 +1,25 @@
+{
+  "id": "49c2bf13-d7de-4833-8394-336cf6ef8e9d",
+  "user_id": "49c2bf13-d7de-4833-8394-336cf6ef8e9d",
+  "username": "Ayako.RadianX",
+  "platform": "pc",
+  "level": 159,
+  "is_cheating_banned": true,
+  "last_played_at": "2026-09-23T18:55:49.750Z",
+  "bans": [
+    {
+      "reason": "cheating",
+      "created_at": "2026-10-18T18:01:51.440Z"
+    }
+  ],
+  "external_bans": [],
+  "ranked_season_records": {
+    "split-fire": {
+      "season": "split-fire",
+      "rank": "v7-unranked",
+      "max_rank": "v7-diamond-iv",
+      "rank_points": 0,
+      "max_rank_points": 4152
+    }
+  }
+}

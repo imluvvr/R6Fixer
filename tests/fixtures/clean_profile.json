@@ -1,0 +1,19 @@
+{
+  "id": "d9eb42a0-9054-4b22-adff-978e70bfc9d4",
+  "user_id": "d9eb42a0-9054-4b22-adff-978e70bfc9d4",
+  "username": "imluvvr",
+  "platform": "pc",
+  "level": 260,
+  "last_played_at": "2026-12-07T00:36:44.967Z",
+  "bans": [],
+  "external_bans": [],
+  "ranked_season_records": {
+    "vital-signal": {
+      "season": "vital-signal",
+      "rank": "v7-diamond-iii",
+      "max_rank": "v7-diamond-iii",
+      "rank_points": 4239,
+      "max_rank_points": 4288
+    }
+  }
+}

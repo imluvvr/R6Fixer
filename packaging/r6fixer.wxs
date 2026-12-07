@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- R6Fixer MSI (built with wixl from msitools; also valid WiX 3).
+     packaging/build.sh passes: -D Version=x.y.z -D Exe=<r6fixer.exe> -D Marker=<file containing "msi"> -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="R6Fixer" Language="1033" Version="$(var.Version)" Manufacturer="imluvvr"
+           UpgradeCode="E6E4A703-12E4-4C35-9146-C735FDDF01E0">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"
+             Description="R6Fixer" Manufacturer="imluvvr"/>
+
+    <!-- Installing a newer MSI over an older one replaces it (this is how the auto-updater works). -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of R6Fixer is already installed."/>
+    <Media Id="1" Cabinet="r6fixer.cab" EmbedCab="yes"/>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="R6Fixer"/>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="AppMenuFolder" Name="R6Fixer"/>
+      </Directory>
+    </Directory>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="MainExe" Guid="452e95c5-75f9-4007-ac3b-db0899611d4a" Win64="yes">
+        <File Id="R6FixerExe" Name="r6fixer.exe" Source="$(var.Exe)" KeyPath="yes"/>
+      </Component>
+      <!-- Tells the app it came from the MSI, so it updates by installing the new MSI. -->
+      <Component Id="InstallMarker" Guid="f0ddffaa-f293-416b-8e93-447c8f08d80b" Win64="yes">
+        <File Id="InstallTypeMarker" Name=".install-type" Source="$(var.Marker)" KeyPath="yes"/>
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="AppMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="b4cbe931-fac9-4a1a-87d6-a21e8a28ce79" Win64="yes">
+        <Shortcut Id="R6FixerShortcut" Name="R6Fixer" Target="[INSTALLFOLDER]r6fixer.exe"
+                  WorkingDirectory="INSTALLFOLDER"/>
+        <RemoveFolder Id="RemoveAppMenuFolder" On="uninstall"/>
+        <RegistryValue Root="HKCU" Key="Software\R6Fixer" Name="StartMenuShortcut" Type="integer" Value="1"
+                       KeyPath="yes"/>
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="Main" Title="R6Fixer" Level="1">
+      <ComponentRef Id="MainExe"/>
+      <ComponentRef Id="InstallMarker"/>
+      <ComponentRef Id="StartMenuShortcut"/>
+    </Feature>
+  </Product>
+</Wix>

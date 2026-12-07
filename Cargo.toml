@@ -1,0 +1,36 @@
+[package]
+name = "r6fixer"
+version = "0.3.0"
+description = "Rainbow Six Siege account, cache, network and system fixer for Windows"
+edition = "2024"
+
+[dependencies]
+dirs = "7.0.0"
+eframe = { version = "0.38.0", default-features = false, features = ["glow", "default_fonts", "clipboard", "links", "wayland", "x11"] }
+egui = "0.38"
+egui_extras = "0.38.0"
+open = "5.4.5"
+semver = "1.0.28"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+ureq = { version = "2", features = ["json"] }
+
+[target."cfg(windows)".dependencies]
+self-replace = "1.5.1"
+keyring-core = "1.1.0"
+windows-native-keyring-store = "1.1.0"
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[features]
+# Test-only hooks used to exercise the real update flow end to end under Wine (see
+# packaging/e2e-update.sh). Never enabled in a release build.
+e2e = []
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
