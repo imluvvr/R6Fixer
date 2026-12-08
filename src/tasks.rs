@@ -223,20 +223,25 @@ pub fn disable_fullscreen_optimizations(ctx: &Ctx, extra_game_dirs: &[std::path:
     compat::disable_fullscreen_optimizations(&Locations::from_env(), extra_game_dirs, &|line| ctx.log(line))
 }
 
-/// Close the game, unlock and delete `<game folder>\\multiexe` (the staged executable copy that blocks
-/// launching with QB Anti-Cheat errors such as 49666).
+/// Reset what the `multiexe` launch error (QB Anti-Cheat 49666 and friends) comes from: close the
+/// game, delete `<game folder>\\multiexe`, and empty `%LOCALAPPDATA%\\Ubisoft`, whose ini files point at
+/// the staged executable. The game rebuilds all of it on its next start.
 pub fn fix_multiexe(ctx: &Ctx, extra_game_dirs: &[std::path::PathBuf]) -> String {
-    let dirs = game::game_dirs(&Locations::from_env(), extra_game_dirs);
-    if dirs.is_empty() {
-        return "Could not find a Rainbow Six Siege install. Enter the game folder in Game + Caches and try again"
-            .into();
-    }
+    let loc = Locations::from_env();
+    let dirs = game::game_dirs(&loc, extra_game_dirs);
     for dir in &dirs {
         ctx.log(&format!("Game folder: {}", dir.display()));
     }
-    let targets = multiexe::targets(&dirs);
+    if dirs.is_empty() {
+        ctx.log("No Rainbow Six Siege folder found; only the local Ubisoft folder can be reset");
+    }
+    let targets = multiexe::targets(&dirs, &loc.local_app_data);
     if targets.is_empty() {
-        return format!("No multiexe folder found in {} game folder(s); nothing to fix", dirs.len());
+        return if dirs.is_empty() {
+            "Could not find a Rainbow Six Siege install. Enter the game folder in Game + Caches and try again".into()
+        } else {
+            format!("No multiexe folder found in {} game folder(s) and nothing to reset in AppData", dirs.len())
+        };
     }
     multiexe::stop_game(&|line| ctx.log(line));
     let outcome = multiexe::fix(&targets, &multiexe::SystemUnlocker, &|line| ctx.log(line));

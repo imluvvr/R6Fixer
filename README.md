@@ -94,8 +94,10 @@ The stats.cc API key is kept in the Windows Credential Manager (`R6Fixer/stats.c
 ## multiexe error
 
 If Siege will not start with a QB Anti-Cheat error like 49666, use **Game + Caches > Fix multiexe error**. The
-game keeps a staged copy of its executable in `<game folder>\multiexe`; a stale or locked copy blocks the next
-launch. The fix closes the game, unlocks the folder and deletes it, and the game recreates it. The game is
+game keeps a staged copy of its executable in `<game folder>\multiexe`, and ini files under
+`%LOCALAPPDATA%\Ubisoft` that point at the right copy; a stale or locked copy blocks the next launch. The fix
+closes the game, deletes the `multiexe` folder and empties `%LOCALAPPDATA%\Ubisoft` (not `Ubisoft Game
+Launcher`), unlocking whatever resists, and the game rebuilds what it needs. The game is
 found automatically (default folders, Ubisoft Connect's recorded install folders, Steam libraries); if yours is
 somewhere else, enter its folder next to the button.
 

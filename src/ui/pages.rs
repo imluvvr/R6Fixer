@@ -56,9 +56,10 @@ impl App {
             ui.label(
                 RichText::new(
                     "If Siege will not launch (QB Anti-Cheat error 49666, \"move the current executable before \
-                     staging\"), a stuck multiexe folder in the game folder is usually the cause. This closes the \
-                     game, unlocks the folder (attributes, ownership, permissions) and deletes it; the game \
-                     recreates it on the next launch. Close Ubisoft Connect and Steam first if it keeps failing.",
+                     staging\"), a stale multiexe copy is usually the cause. This closes the game, then deletes the \
+                     multiexe folder in the game folder and empties %LOCALAPPDATA%\\Ubisoft (its ini files point at \
+                     the staged copy), unlocking anything that resists. The game rebuilds what it needs on its next \
+                     launch. Close Ubisoft Connect and Steam first if it keeps failing.",
                 )
                 .weak(),
             );
