@@ -4,7 +4,7 @@
 //! * `--e2e-update <base-url>`: check `<base-url>` for a newer release, download, verify and
 //!   install it, exactly as the app does, then exit so the new version can take over.
 //! * `--e2e-credential`: round-trip a secret through the real Credential Manager backend.
-//! * `--e2e-multiexe <game folder>`: run the multiexe fix against a folder (a read-only file inside).
+//! * `--e2e-multiexe <game folder> --e2e-local-app-data <dir>`: run the multiexe reset against fake folders.
 //! * `--updated-from <old>`: what the relaunched new version sees; records it in
 //!   `e2e-result.txt` next to the executable and exits.
 
@@ -24,7 +24,8 @@ pub fn run() -> Option<i32> {
     }
 
     if let Some(dir) = value("--e2e-multiexe") {
-        return Some(multiexe_fix(&dir));
+        let local = value("--e2e-local-app-data").unwrap_or_default();
+        return Some(multiexe_fix(&dir, &local));
     }
 
     if args.iter().any(|a| a == "--e2e-credential") {
@@ -100,13 +101,19 @@ fn credential_round_trip() -> i32 {
     }
 }
 
-fn multiexe_fix(game_dir: &str) -> i32 {
+fn multiexe_fix(game_dir: &str, local_app_data: &str) -> i32 {
     let dirs = vec![std::path::PathBuf::from(game_dir)];
-    let targets = multiexe::targets(&dirs);
+    let local = std::path::PathBuf::from(local_app_data);
+    let targets = multiexe::targets(&dirs, &local);
     println!("targets: {targets:?}");
     let outcome = multiexe::fix(&targets, &multiexe::SystemUnlocker, &|line| println!("  {line}"));
     println!("{}", multiexe::summary(&outcome, &[]));
-    let gone = targets.iter().all(|t| !t.exists());
-    println!("folder gone: {gone}");
-    if outcome.failed.is_empty() && gone && !targets.is_empty() { 0 } else { 7 }
+    let folders_gone = targets.iter().all(|t| match t {
+        multiexe::Target::Folder(p) => !p.exists(),
+        multiexe::Target::Contents(p) => {
+            p.is_dir() && std::fs::read_dir(p).map(|mut r| r.next().is_none()).unwrap_or(false)
+        }
+    });
+    println!("reset complete: {folders_gone}");
+    if outcome.failed.is_empty() && folders_gone && targets.len() == 2 { 0 } else { 7 }
 }

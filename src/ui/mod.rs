@@ -240,12 +240,20 @@ impl App {
     }
 
     fn ask_to_fix_multiexe(&mut self) {
+        let local = r6fixer::paths::Locations::from_env().local_app_data;
+        let entries = r6fixer::system::multiexe::local_entries(&local);
+        let contents = if entries.is_empty() { "currently empty".to_string() } else { entries.join(", ") };
+        let message = format!(
+            "This closes Rainbow Six Siege if it is running, then resets its multiexe state:\n\n\
+             \u{2022} deletes the multiexe folder inside the game folder\n\
+             \u{2022} deletes everything inside %LOCALAPPDATA%\\Ubisoft ({contents}), including the ini files that \
+             point at the staged executable. Anything else stored there is deleted too.\n\n\
+             The \"Ubisoft Game Launcher\" folder is not touched. The game rebuilds what it needs on its next start."
+        );
         self.confirm = Some(Confirm {
-            message: "This closes Rainbow Six Siege if it is running, then unlocks and deletes the multiexe folder in \
-                      the game folder. The game recreates it the next time it starts."
-                .to_string(),
-            confirm_label: "Fix it",
-            destructive: false,
+            message,
+            confirm_label: "Reset",
+            destructive: true,
             action: ConfirmAction::FixMultiexe { extra_game_dirs: self.settings.extra_game_dirs() },
         });
     }

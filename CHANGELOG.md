@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Fix multiexe error** is now a flat reset. The staged copy in the game folder is only half of the problem:
+  the ini files under `%LOCALAPPDATA%\Ubisoft` (in `r6s`) point at the correct multiexe instance and can disagree
+  with it. Besides deleting `<game folder>\multiexe`, the button now also empties `%LOCALAPPDATA%\Ubisoft`
+  (the folder stays; the separate `Ubisoft Game Launcher` folder is not touched). The confirmation lists what is
+  in that folder first, because anything else stored there goes too. Locked entries are unlocked and, as a last
+  resort, removed with Windows' own delete.
+
 ## 4.1.0
 
 ### Added

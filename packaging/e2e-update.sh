@@ -121,14 +121,18 @@ echo "$out"
 # --- 5. multiexe fix -------------------------------------------------------------------------
 echo "== multiexe fix"
 game="$WINEPREFIX/drive_c/test-game"   # the prefix wine is currently using
-mkdir -p "$game/multiexe/nested"
+local="$WINEPREFIX/drive_c/test-local"
+mkdir -p "$game/multiexe/nested" "$local/Ubisoft/r6s/multiexe" "$local/Ubisoft Game Launcher"
 echo staged > "$game/multiexe/RainbowSix.exe"; echo x > "$game/multiexe/nested/x.bin"
-chmod a-w "$game/multiexe/RainbowSix.exe" "$game/multiexe/nested/x.bin"   # shows up as read-only to Windows programs
-out="$(cd "$work/prefix-standalone/drive_c/test" && "$WINE" r6fixer.exe --e2e-multiexe 'C:\test-game' 2>&1 | tr -d '\r' || true)"
+echo "[quickboot]" > "$local/Ubisoft/r6s/R6Status.ini"; echo staged > "$local/Ubisoft/r6s/multiexe/RainbowSix.exe"
+echo keep > "$local/Ubisoft Game Launcher/keep.me"
+# read-only inside, as Windows programs see it
+chmod a-w "$game/multiexe/RainbowSix.exe" "$game/multiexe/nested/x.bin" "$local/Ubisoft/r6s/R6Status.ini" "$local/Ubisoft/r6s/multiexe/RainbowSix.exe"
+out="$(cd "$work/prefix-standalone/drive_c/test" && "$WINE" r6fixer.exe --e2e-multiexe 'C:\test-game' --e2e-local-app-data 'C:\test-local' 2>&1 | tr -d '\r' || true)"
 echo "$out"
-[[ ! -e "$game/multiexe" && "$out" == *"folder gone: true"* ]] \
-  && report ok "multiexe: read-only staged files unlocked and the folder deleted" \
-  || report fail "multiexe: folder still there"
+[[ ! -e "$game/multiexe" && -d "$local/Ubisoft" && -z "$(ls -A "$local/Ubisoft")" && -f "$local/Ubisoft Game Launcher/keep.me" && "$out" == *"reset complete: true"* ]] \
+  && report ok "multiexe: game folder deleted, local Ubisoft folder emptied, launcher folder untouched" \
+  || report fail "multiexe: reset incomplete"
 
 echo
 echo "$pass passed, $fail failed"

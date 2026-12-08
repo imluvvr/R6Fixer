@@ -1,11 +1,12 @@
 //! Fixing the `multiexe` launch error.
 //!
 //! Siege stages a per-account copy of its executable in `<game folder>\multiexe` (QuickBoot / QB
-//! Anti-Cheat). A copy left behind by another account, or a folder whose files are read-only,
-//! owned by someone else, or held open by a stuck process, stops the next launch with errors such
-//! as 49666 ("move the current executable before staging"). The game recreates the folder on its
-//! next start, so the fix is to get rid of it: stop the game, clear whatever is locking the folder,
-//! delete it.
+//! Anti-Cheat), and keeps ini files under `%LOCALAPPDATA%\Ubisoft` that point at the right staged
+//! copy. A stale copy, or those ini files disagreeing with it, stops the next launch with errors
+//! such as 49666 ("move the current executable before staging"). The game recreates all of it on its
+//! next start, so the fix is a flat reset: stop the game, clear whatever is locking things, delete
+//! the game's `multiexe` folder and empty the local `Ubisoft` folder (the separate `Ubisoft Game
+//! Launcher` folder is left alone).
 
 use std::fs;
 use std::io;
@@ -28,14 +29,58 @@ pub const LAUNCHER_PROCESSES: [&str; 6] =
 
 const RETRY_DELAY: Duration = Duration::from_millis(400);
 
-/// The `multiexe` folders that exist inside the given game folders.
-pub fn targets(game_dirs: &[PathBuf]) -> Vec<PathBuf> {
-    game_dirs.iter().map(|dir| dir.join(FOLDER)).filter(|path| fs::symlink_metadata(path).is_ok()).collect()
+/// What gets reset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    /// Delete this folder (a game's `multiexe`).
+    Folder(PathBuf),
+    /// Delete everything inside this folder, keeping the folder (`%LOCALAPPDATA%\Ubisoft`).
+    Contents(PathBuf),
+}
+
+impl Target {
+    pub fn path(&self) -> &Path {
+        match self {
+            Target::Folder(p) | Target::Contents(p) => p,
+        }
+    }
+}
+
+/// `%LOCALAPPDATA%\Ubisoft`: holds `r6s` (the ini files that name the staged executable) and the
+/// Rainbow Six shader cache. Not `Ubisoft Game Launcher`, which is a different folder.
+pub fn ubisoft_local_dir(local_app_data: &Path) -> PathBuf {
+    local_app_data.join("Ubisoft")
+}
+
+/// Names of the entries directly inside the local Ubisoft folder, sorted, for telling the user
+/// what is about to be removed.
+pub fn local_entries(local_app_data: &Path) -> Vec<String> {
+    let Ok(read) = fs::read_dir(ubisoft_local_dir(local_app_data)) else { return Vec::new() };
+    let mut names: Vec<String> = read.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
+}
+
+/// The `multiexe` folders that exist inside the given game folders, plus the local Ubisoft folder
+/// if it has anything in it.
+pub fn targets(game_dirs: &[PathBuf], local_app_data: &Path) -> Vec<Target> {
+    let mut targets: Vec<Target> = game_dirs
+        .iter()
+        .map(|dir| dir.join(FOLDER))
+        .filter(|path| fs::symlink_metadata(path).is_ok())
+        .map(Target::Folder)
+        .collect();
+    if !local_entries(local_app_data).is_empty() {
+        targets.push(Target::Contents(ubisoft_local_dir(local_app_data)));
+    }
+    targets
 }
 
 /// Something that can lift the restrictions on a path so it can be deleted.
 pub trait Unlocker {
     fn unlock(&self, path: &Path, log: Log);
+    /// Last resort for something that still will not delete: Windows' own delete.
+    fn force_remove(&self, _path: &Path, _log: Log) {}
 }
 
 /// Clears read-only/system/hidden attributes, takes ownership, resets the ACLs and gives
@@ -62,9 +107,17 @@ pub fn unlock_commands(path: &Path) -> Vec<(&'static str, Vec<String>)> {
         ("icacls", with_path(&[], &["/reset", "/T", "/C", "/Q"])),
         // *S-1-5-32-544 is the Administrators group in every language.
         ("icacls", with_path(&[], &["/grant", "*S-1-5-32-544:(OI)(CI)F", "/T", "/C", "/Q"])),
-        // Last resort: Windows' own recursive delete, which copes with cases the Rust one does not.
-        ("cmd", with_path(&["/C", "rd", "/s", "/q"], &[])),
     ]
+}
+
+/// The command for [`Unlocker::force_remove`]: Windows' own recursive delete, which copes with cases
+/// the Rust one does not.
+pub fn force_remove_command(path: &Path, is_dir: bool) -> (&'static str, Vec<String>) {
+    let p = path.to_string_lossy().into_owned();
+    let words: &[&str] = if is_dir { &["/C", "rd", "/s", "/q"] } else { &["/C", "del", "/f", "/q"] };
+    let mut args: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+    args.push(p);
+    ("cmd", args)
 }
 
 impl Unlocker for SystemUnlocker {
@@ -75,6 +128,16 @@ impl Unlocker for SystemUnlocker {
             if !ok {
                 log(&format!("{program} did not fully succeed: {}", output.lines().next().unwrap_or("no output")));
             }
+        }
+    }
+
+    fn force_remove(&self, path: &Path, log: Log) {
+        let is_dir = fs::symlink_metadata(path).map(|m| m.is_dir()).unwrap_or(false);
+        let (program, args) = force_remove_command(path, is_dir);
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let (ok, output) = run_default(program, &args);
+        if !ok {
+            log(&format!("{program} did not fully succeed: {}", output.lines().next().unwrap_or("no output")));
         }
     }
 }
@@ -127,19 +190,37 @@ fn delete(path: &Path) -> io::Result<()> {
     }
 }
 
-/// Delete `target`; if that fails, unlock it and try again.
-pub fn remove(target: &Path, unlocker: &dyn Unlocker, log: Log) -> Result<(), String> {
-    let Err(first) = delete(target) else { return Ok(()) };
-    log(&format!("{} is locked ({first}); unlocking it", target.display()));
-    unlocker.unlock(target, log);
-    match delete(target) {
-        Ok(()) => Ok(()),
-        Err(_) => {
-            // Whatever held it may need a moment to let go.
-            thread::sleep(RETRY_DELAY);
-            delete(target).map_err(|e| e.to_string())
+/// Delete `path` (a file or folder); if that fails, unlock it and try again, then fall back to
+/// Windows' own delete.
+pub fn remove(path: &Path, unlocker: &dyn Unlocker, log: Log) -> Result<(), String> {
+    let Err(first) = delete(path) else { return Ok(()) };
+    log(&format!("{} is locked ({first}); unlocking it", path.display()));
+    unlocker.unlock(path, log);
+    if delete(path).is_ok() {
+        return Ok(());
+    }
+    // Whatever held it may need a moment to let go.
+    thread::sleep(RETRY_DELAY);
+    if delete(path).is_ok() {
+        return Ok(());
+    }
+    unlocker.force_remove(path, log);
+    delete(path).map_err(|e| e.to_string())
+}
+
+/// Delete everything inside `dir`, keeping `dir`. Returns the entries that could not be deleted.
+fn clear_contents(dir: &Path, unlocker: &dyn Unlocker, log: Log) -> Vec<(PathBuf, String)> {
+    let Ok(read) = fs::read_dir(dir) else { return Vec::new() };
+    let mut failed = Vec::new();
+    let mut cleared = 0usize;
+    for entry in read.flatten() {
+        match remove(&entry.path(), unlocker, log) {
+            Ok(()) => cleared += 1,
+            Err(reason) => failed.push((entry.path(), reason)),
         }
     }
+    log(&format!("Cleared {cleared} item(s) from {}", dir.display()));
+    failed
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -148,15 +229,23 @@ pub struct Outcome {
     pub failed: Vec<(PathBuf, String)>,
 }
 
-pub fn fix(targets: &[PathBuf], unlocker: &dyn Unlocker, log: Log) -> Outcome {
+pub fn fix(targets: &[Target], unlocker: &dyn Unlocker, log: Log) -> Outcome {
     let mut outcome = Outcome::default();
     for target in targets {
-        match remove(target, unlocker, log) {
-            Ok(()) => {
-                log(&format!("Deleted {}", target.display()));
-                outcome.removed.push(target.clone());
-            }
-            Err(reason) => outcome.failed.push((target.clone(), reason)),
+        let failures = match target {
+            Target::Folder(path) => match remove(path, unlocker, log) {
+                Ok(()) => {
+                    log(&format!("Deleted {}", path.display()));
+                    Vec::new()
+                }
+                Err(reason) => vec![(path.clone(), reason)],
+            },
+            Target::Contents(path) => clear_contents(path, unlocker, log),
+        };
+        if failures.is_empty() {
+            outcome.removed.push(target.path().to_path_buf());
+        } else {
+            outcome.failed.extend(failures);
         }
     }
     outcome
@@ -168,13 +257,13 @@ pub fn summary(outcome: &Outcome, blockers: &[&str]) -> String {
         let hint =
             if blockers.is_empty() { String::new() } else { format!(" Close {} and try again.", blockers.join(", ")) };
         return format!(
-            "Could not delete {} ({reason}); {} of {} folder(s) fixed.{hint}",
+            "Could not delete {} ({reason}); {} location(s) reset, {} item(s) left.{hint}",
             path.display(),
             outcome.removed.len(),
-            outcome.removed.len() + outcome.failed.len()
+            outcome.failed.len()
         );
     }
-    format!("Deleted {} multiexe folder(s). Start the game again; it recreates the folder.", outcome.removed.len())
+    format!("Reset {} location(s). Start the game again; it recreates what it needs.", outcome.removed.len())
 }
 
 #[cfg(test)]
@@ -188,31 +277,79 @@ mod tests {
 
     fn quiet(_: &str) {}
 
+    fn touch(path: &Path) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"x").unwrap();
+    }
+
     fn make_multiexe(game: &Path) -> PathBuf {
         let dir = game.join(FOLDER);
-        fs::create_dir_all(dir.join("nested")).unwrap();
-        fs::write(dir.join("RainbowSix.exe"), b"staged copy").unwrap();
-        fs::write(dir.join("nested").join("x.bin"), b"x").unwrap();
+        touch(&dir.join("RainbowSix.exe"));
+        touch(&dir.join("nested").join("x.bin"));
         dir
     }
 
+    /// A fake `%LOCALAPPDATA%` with the local Ubisoft folder filled in, next to a launcher folder
+    /// that must survive.
+    fn make_local_app_data(root: &Path) -> PathBuf {
+        let local = root.join("Local");
+        touch(&local.join("Ubisoft").join("r6s").join("R6Status.ini"));
+        touch(&local.join("Ubisoft").join("r6s").join("multiexe").join("RainbowSix.exe"));
+        touch(&local.join("Ubisoft").join("Rainbow Six - Siege").join("cache.bin"));
+        touch(&local.join("Ubisoft").join("loose.txt"));
+        touch(&local.join("Ubisoft Game Launcher").join("cache").join("keep.me"));
+        local
+    }
+
     #[test]
-    fn targets_are_only_the_multiexe_folders_that_exist() {
+    fn targets_are_the_game_multiexe_folders_and_the_local_ubisoft_folder() {
         let tmp = tempfile::tempdir().unwrap();
         let (with, without) = (tmp.path().join("a"), tmp.path().join("b"));
         fs::create_dir_all(&without).unwrap();
         make_multiexe(&with);
-        assert_eq!(targets(&[with.clone(), without]), [with.join(FOLDER)]);
+        let local = make_local_app_data(tmp.path());
+        assert_eq!(
+            targets(&[with.clone(), without.clone()], &local),
+            [Target::Folder(with.join(FOLDER)), Target::Contents(local.join("Ubisoft"))]
+        );
+        // Nothing to reset: no multiexe folder, and an empty or missing local Ubisoft folder.
+        let empty_local = tmp.path().join("EmptyLocal");
+        fs::create_dir_all(empty_local.join("Ubisoft")).unwrap();
+        assert!(targets(&[without], &empty_local).is_empty());
+        assert!(targets(&[], &tmp.path().join("nowhere")).is_empty());
     }
 
     #[test]
-    fn deletes_a_normal_folder_without_unlocking() {
+    fn lists_what_is_in_the_local_ubisoft_folder() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = make_multiexe(tmp.path());
-        let outcome = fix(std::slice::from_ref(&dir), &NoUnlock, &quiet);
-        assert_eq!(outcome, Outcome { removed: vec![dir.clone()], failed: vec![] });
-        assert!(!dir.exists());
-        assert!(summary(&outcome, &[]).starts_with("Deleted 1 multiexe folder"));
+        let local = make_local_app_data(tmp.path());
+        assert_eq!(local_entries(&local), ["Rainbow Six - Siege", "loose.txt", "r6s"]);
+    }
+
+    #[test]
+    fn deletes_the_game_folder_and_empties_the_local_folder_but_nothing_else() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("game");
+        let multiexe = make_multiexe(&game);
+        touch(&game.join("RainbowSix.exe"));
+        let local = make_local_app_data(tmp.path());
+        let found = targets(std::slice::from_ref(&game), &local);
+
+        let lines = std::cell::RefCell::new(Vec::<String>::new());
+        let outcome = fix(&found, &NoUnlock, &|l: &str| lines.borrow_mut().push(l.to_string()));
+
+        assert_eq!(outcome.removed, [multiexe.clone(), local.join("Ubisoft")]);
+        assert!(outcome.failed.is_empty());
+        assert!(!multiexe.exists(), "the game's multiexe folder is gone");
+        assert!(game.join("RainbowSix.exe").exists(), "the game itself is untouched");
+        assert!(local.join("Ubisoft").is_dir(), "the Ubisoft folder itself stays");
+        assert_eq!(fs::read_dir(local.join("Ubisoft")).unwrap().count(), 0, "but it is empty: a flat reset");
+        assert!(
+            local.join("Ubisoft Game Launcher").join("cache").join("keep.me").exists(),
+            "the launcher folder stays"
+        );
+        assert!(lines.borrow().iter().any(|l| l.starts_with("Cleared 3 item(s)")));
+        assert!(summary(&outcome, &[]).starts_with("Reset 2 location(s)"));
     }
 
     #[test]
@@ -237,11 +374,15 @@ mod tests {
             fs::set_permissions(dir, fs::Permissions::from_mode(0o500)).unwrap();
         }
 
+        fn unlock(dir: &Path) {
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+
         fn running_as_root() -> bool {
             let probe = tempfile::tempdir().unwrap();
-            fs::set_permissions(probe.path(), fs::Permissions::from_mode(0o500)).unwrap();
+            lock(probe.path());
             let writable = fs::write(probe.path().join("x"), b"x").is_ok();
-            fs::set_permissions(probe.path(), fs::Permissions::from_mode(0o700)).unwrap();
+            unlock(probe.path());
             writable
         }
 
@@ -251,7 +392,7 @@ mod tests {
         impl Unlocker for Chmod {
             fn unlock(&self, path: &Path, _: Log) {
                 self.calls.set(self.calls.get() + 1);
-                fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+                unlock(path);
             }
         }
 
@@ -265,7 +406,8 @@ mod tests {
             lock(&dir);
             let unlocker = Chmod { calls: Cell::new(0) };
             let lines = std::cell::RefCell::new(Vec::<String>::new());
-            let outcome = fix(std::slice::from_ref(&dir), &unlocker, &|l: &str| lines.borrow_mut().push(l.to_string()));
+            let outcome =
+                fix(&[Target::Folder(dir.clone())], &unlocker, &|l: &str| lines.borrow_mut().push(l.to_string()));
             assert_eq!(outcome.removed, std::slice::from_ref(&dir));
             assert_eq!(unlocker.calls.get(), 1, "unlocked exactly once");
             assert!(!dir.exists());
@@ -273,20 +415,38 @@ mod tests {
         }
 
         #[test]
-        fn a_folder_that_stays_locked_is_reported_not_hidden() {
+        fn a_locked_entry_inside_the_local_folder_is_unlocked_and_the_rest_still_cleared() {
+            if running_as_root() {
+                return;
+            }
+            let tmp = tempfile::tempdir().unwrap();
+            let local = make_local_app_data(tmp.path());
+            lock(&local.join("Ubisoft").join("r6s"));
+            let unlocker = Chmod { calls: Cell::new(0) };
+            let outcome = fix(&[Target::Contents(local.join("Ubisoft"))], &unlocker, &quiet);
+            assert!(outcome.failed.is_empty(), "{outcome:?}");
+            assert_eq!(unlocker.calls.get(), 1, "only the locked entry needed unlocking");
+            assert_eq!(fs::read_dir(local.join("Ubisoft")).unwrap().count(), 0);
+        }
+
+        #[test]
+        fn what_stays_locked_is_reported_and_the_rest_is_still_done() {
             if running_as_root() {
                 return;
             }
             let tmp = tempfile::tempdir().unwrap();
             let (locked, fine) = (make_multiexe(&tmp.path().join("a")), make_multiexe(&tmp.path().join("b")));
             lock(&locked);
-            let outcome = fix(&[locked.clone(), fine.clone()], &NoUnlock, &quiet);
+            let outcome = fix(&[Target::Folder(locked.clone()), Target::Folder(fine.clone())], &NoUnlock, &quiet);
             assert_eq!(outcome.removed, [fine], "one failure does not stop the others");
             assert_eq!(outcome.failed.len(), 1);
             assert!(locked.exists());
             let line = summary(&outcome, &["UbisoftConnect.exe"]);
-            assert!(line.contains("1 of 2 folder(s) fixed") && line.contains("Close UbisoftConnect.exe"), "{line}");
-            fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+            assert!(
+                line.contains("1 location(s) reset, 1 item(s) left") && line.contains("Close UbisoftConnect.exe"),
+                "{line}"
+            );
+            unlock(&locked);
         }
     }
 
@@ -294,18 +454,25 @@ mod tests {
     fn unlock_steps_cover_attributes_ownership_and_permissions_recursively() {
         let commands = unlock_commands(Path::new(r"C:\Games\Siege\multiexe"));
         let programs: Vec<_> = commands.iter().map(|(p, _)| *p).collect();
-        assert_eq!(programs, ["attrib", "attrib", "takeown", "icacls", "icacls", "cmd"]);
+        assert_eq!(programs, ["attrib", "attrib", "takeown", "icacls", "icacls"]);
         // Attributes: once for everything inside (wildcard + /S), once for the folder itself.
         assert!(commands[0].1.contains(&r"C:\Games\Siege\multiexe\*".to_string()));
         assert!(commands[0].1.contains(&"/S".to_string()) && commands[0].1.contains(&"-R".to_string()));
         assert!(commands[1].1.contains(&r"C:\Games\Siege\multiexe".to_string()));
-        for (_, args) in &commands[2..5] {
+        for (_, args) in &commands[2..] {
             assert!(args.iter().any(|a| a == r"C:\Games\Siege\multiexe"), "{args:?}");
         }
         assert!(commands[2].1.contains(&"/R".to_string()));
         assert!(commands[3].1.contains(&"/reset".to_string()) && commands[3].1.contains(&"/T".to_string()));
         assert!(commands[4].1.contains(&"*S-1-5-32-544:(OI)(CI)F".to_string()), "Administrators by SID");
-        assert_eq!(commands[5].1, ["/C", "rd", "/s", "/q", r"C:\Games\Siege\multiexe"], "the last resort");
+    }
+
+    #[test]
+    fn the_last_resort_uses_windows_own_delete() {
+        let dir = force_remove_command(Path::new(r"C:\x\r6s"), true);
+        assert_eq!(dir, ("cmd", ["/C", "rd", "/s", "/q", r"C:\x\r6s"].map(String::from).to_vec()));
+        let file = force_remove_command(Path::new(r"C:\x\a.ini"), false);
+        assert_eq!(file, ("cmd", ["/C", "del", "/f", "/q", r"C:\x\a.ini"].map(String::from).to_vec()));
     }
 
     #[test]
