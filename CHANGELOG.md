@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.1.0
 
 ### Added
 
@@ -17,6 +17,18 @@
 - Finding the game is more thorough, which also benefits **Disable fullscreen optimizations**: besides the
   default folders it now checks the install locations Ubisoft Connect records, extra Steam libraries, and the
   game folder you enter.
+
+### Files
+
+| File | What |
+| --- | --- |
+| `R6Fixer-4.1.0-standalone-x64.exe` | Single executable, no install |
+| `R6Fixer-4.1.0-setup-x64.exe` | Installer (per machine, Start menu shortcut, uninstaller). `/S` installs silently |
+| `R6Fixer-4.1.0-x64.msi` | MSI package for managed installs (`msiexec /i ... /qn`) |
+| `SHA256SUMS.txt` | Checksums for the three files above |
+
+The files are not code-signed, so Windows SmartScreen may warn on first run. Installed copies update themselves
+from Settings > Updates; the standalone exe replaces itself in place.
 
 ## 4.0.0
 
