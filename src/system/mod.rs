@@ -7,6 +7,8 @@ pub mod admin;
 pub mod cache;
 pub mod compat;
 pub mod drivers;
+pub mod game;
+pub mod multiexe;
 pub mod network;
 pub mod power;
 pub mod run;

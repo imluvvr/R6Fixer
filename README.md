@@ -91,6 +91,14 @@ against a local fake GitHub (needs `wine` with 32-bit support, `xvfb`, `python3`
 
 The stats.cc API key is kept in the Windows Credential Manager (`R6Fixer/stats.cc API key`), never in a file.
 
+## multiexe error
+
+If Siege will not start with a QB Anti-Cheat error like 49666, use **Game + Caches > Fix multiexe error**. The
+game keeps a staged copy of its executable in `<game folder>\multiexe`; a stale or locked copy blocks the next
+launch. The fix closes the game, unlocks the folder and deletes it, and the game recreates it. The game is
+found automatically (default folders, Ubisoft Connect's recorded install folders, Steam libraries); if yours is
+somewhere else, enter its folder next to the button.
+
 ## GameSettings template
 
 If a `GameSettings.ini` sits next to the executable it is used as the template; otherwise the built-in

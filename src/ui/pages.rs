@@ -12,6 +12,7 @@ use crate::tasks;
 impl App {
     pub(super) fn game_tab(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
+            self.multiexe_card(ui);
             if action_card(
                 ui,
                 "GameSettings Optimization",
@@ -46,6 +47,39 @@ impl App {
                 tasks::spawn(&self.ctx, "Clearing DirectX shader caches", |_| tasks::clear_directx_cache());
             }
         });
+    }
+
+    fn multiexe_card(&mut self, ui: &mut egui::Ui) {
+        egui::Frame::group(ui.style()).inner_margin(14.0).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Fix multiexe launch error").strong().size(15.0));
+            ui.label(
+                RichText::new(
+                    "If Siege will not launch (QB Anti-Cheat error 49666, \"move the current executable before \
+                     staging\"), a stuck multiexe folder in the game folder is usually the cause. This closes the \
+                     game, unlocks the folder (attributes, ownership, permissions) and deletes it; the game \
+                     recreates it on the next launch. Close Ubisoft Connect and Steam first if it keeps failing.",
+                )
+                .weak(),
+            );
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let idle = self.running.is_empty();
+                if ui.add_enabled(idle, egui::Button::new("Fix multiexe error")).clicked() {
+                    self.ask_to_fix_multiexe();
+                }
+                ui.label(RichText::new("Game folder (only if not found automatically):").weak());
+                let edit = ui.add(
+                    egui::TextEdit::singleline(&mut self.settings.game_dir)
+                        .hint_text(r"e.g. D:\Games\Tom Clancy's Rainbow Six Siege")
+                        .desired_width(300.0),
+                );
+                if edit.lost_focus() {
+                    self.settings.save();
+                }
+            });
+        });
+        ui.add_space(6.0);
     }
 
     pub(super) fn network_tab(&mut self, ui: &mut egui::Ui) {
@@ -90,7 +124,10 @@ impl App {
                 "Disable fullscreen optimizations for detected Rainbow Six executables.",
                 "Disable Fullscreen Optimizations",
             ) {
-                tasks::spawn(&self.ctx, "Disabling fullscreen optimizations", tasks::disable_fullscreen_optimizations);
+                let extra = self.settings.extra_game_dirs();
+                tasks::spawn(&self.ctx, "Disabling fullscreen optimizations", move |ctx| {
+                    tasks::disable_fullscreen_optimizations(ctx, &extra)
+                });
             }
             if action_card(
                 ui,

@@ -4,10 +4,12 @@
 //! * `--e2e-update <base-url>`: check `<base-url>` for a newer release, download, verify and
 //!   install it, exactly as the app does, then exit so the new version can take over.
 //! * `--e2e-credential`: round-trip a secret through the real Credential Manager backend.
+//! * `--e2e-multiexe <game folder>`: run the multiexe fix against a folder (a read-only file inside).
 //! * `--updated-from <old>`: what the relaunched new version sees; records it in
 //!   `e2e-result.txt` next to the executable and exits.
 
 use r6fixer::secrets::Vault;
+use r6fixer::system::multiexe;
 use r6fixer::update::{self, Flavor, apply, github};
 
 pub fn run() -> Option<i32> {
@@ -19,6 +21,10 @@ pub fn run() -> Option<i32> {
         let result = std::env::current_exe().ok()?.with_file_name("e2e-result.txt");
         std::fs::write(result, line).ok()?;
         return Some(0);
+    }
+
+    if let Some(dir) = value("--e2e-multiexe") {
+        return Some(multiexe_fix(&dir));
     }
 
     if args.iter().any(|a| a == "--e2e-credential") {
@@ -92,4 +98,15 @@ fn credential_round_trip() -> i32 {
             6
         }
     }
+}
+
+fn multiexe_fix(game_dir: &str) -> i32 {
+    let dirs = vec![std::path::PathBuf::from(game_dir)];
+    let targets = multiexe::targets(&dirs);
+    println!("targets: {targets:?}");
+    let outcome = multiexe::fix(&targets, &multiexe::SystemUnlocker, &|line| println!("  {line}"));
+    println!("{}", multiexe::summary(&outcome, &[]));
+    let gone = targets.iter().all(|t| !t.exists());
+    println!("folder gone: {gone}");
+    if outcome.failed.is_empty() && gone && !targets.is_empty() { 0 } else { 7 }
 }

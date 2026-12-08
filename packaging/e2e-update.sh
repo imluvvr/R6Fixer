@@ -118,6 +118,18 @@ echo "$out"
   && report ok "credentials: save / read / delete through the Windows credential API" \
   || report fail "credentials: round trip failed"
 
+# --- 5. multiexe fix -------------------------------------------------------------------------
+echo "== multiexe fix"
+game="$WINEPREFIX/drive_c/test-game"   # the prefix wine is currently using
+mkdir -p "$game/multiexe/nested"
+echo staged > "$game/multiexe/RainbowSix.exe"; echo x > "$game/multiexe/nested/x.bin"
+chmod a-w "$game/multiexe/RainbowSix.exe" "$game/multiexe/nested/x.bin"   # shows up as read-only to Windows programs
+out="$(cd "$work/prefix-standalone/drive_c/test" && "$WINE" r6fixer.exe --e2e-multiexe 'C:\test-game' 2>&1 | tr -d '\r' || true)"
+echo "$out"
+[[ ! -e "$game/multiexe" && "$out" == *"folder gone: true"* ]] \
+  && report ok "multiexe: read-only staged files unlocked and the folder deleted" \
+  || report fail "multiexe: folder still there"
+
 echo
 echo "$pass passed, $fail failed"
 [[ $fail -eq 0 ]]
