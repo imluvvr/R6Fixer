@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.1.1
 
 ### Changed
 
@@ -10,6 +10,15 @@
   (the folder stays; the separate `Ubisoft Game Launcher` folder is not touched). The confirmation lists what is
   in that folder first, because anything else stored there goes too. Locked entries are unlocked and, as a last
   resort, removed with Windows' own delete.
+
+### Files
+
+| File | What |
+| --- | --- |
+| `R6Fixer-4.1.1-standalone-x64.exe` | Single executable, no install |
+| `R6Fixer-4.1.1-setup-x64.exe` | Installer (per machine, Start menu shortcut, uninstaller). `/S` installs silently |
+| `R6Fixer-4.1.1-x64.msi` | MSI package for managed installs (`msiexec /i ... /qn`) |
+| `SHA256SUMS.txt` | Checksums for the three files above |
 
 ## 4.1.0
 
