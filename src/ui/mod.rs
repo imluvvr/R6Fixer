@@ -48,11 +48,16 @@ impl Tab {
 /// A destructive action waiting for the user's confirmation.
 struct Confirm {
     message: String,
+    /// Label of the button that goes ahead (the other one is always "Cancel").
+    confirm_label: &'static str,
+    /// Colour the confirm button as dangerous (deleting user data).
+    destructive: bool,
     action: ConfirmAction,
 }
 
 enum ConfirmAction {
     CleanUsers { title: &'static str, ids: Vec<String> },
+    FixMultiexe { extra_game_dirs: Vec<std::path::PathBuf> },
 }
 
 /// What the command line said about how this process was started.
@@ -162,7 +167,11 @@ impl App {
     }
 
     fn snapshot(&self) -> Snapshot {
-        Snapshot { api_key: self.effective_key(), network_mode: self.network_mode }
+        Snapshot {
+            api_key: self.effective_key(),
+            network_mode: self.network_mode,
+            extra_game_dirs: self.settings.extra_game_dirs(),
+        }
     }
 
     // --- updates -----------------------------------------------------------------------------
@@ -214,12 +223,31 @@ impl App {
                 let key = self.snapshot().api_key;
                 tasks::spawn(&self.ctx, title, move |ctx| tasks::cleanup_users(ctx, &ids, key));
             }
+            ConfirmAction::FixMultiexe { extra_game_dirs } => {
+                tasks::spawn(&self.ctx, "Fixing multiexe error", move |ctx| tasks::fix_multiexe(ctx, &extra_game_dirs));
+            }
         }
     }
 
     fn ask_to_clean(&mut self, title: &'static str, ids: Vec<String>, what: &str) {
         let message = format!("Delete all discovered local data for {} {what}?\n\nThis cannot be undone.", ids.len());
-        self.confirm = Some(Confirm { message, action: ConfirmAction::CleanUsers { title, ids } });
+        self.confirm = Some(Confirm {
+            message,
+            confirm_label: "Delete",
+            destructive: true,
+            action: ConfirmAction::CleanUsers { title, ids },
+        });
+    }
+
+    fn ask_to_fix_multiexe(&mut self) {
+        self.confirm = Some(Confirm {
+            message: "This closes Rainbow Six Siege if it is running, then unlocks and deletes the multiexe folder in \
+                      the game folder. The game recreates it the next time it starts."
+                .to_string(),
+            confirm_label: "Fix it",
+            destructive: false,
+            action: ConfirmAction::FixMultiexe { extra_game_dirs: self.settings.extra_game_dirs() },
+        });
     }
 
     // --- events ------------------------------------------------------------------------------
@@ -377,7 +405,11 @@ impl App {
             ui.label(&confirm.message);
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Delete").color(ui.visuals().error_fg_color)).clicked() {
+                let mut label = RichText::new(confirm.confirm_label);
+                if confirm.destructive {
+                    label = label.color(ui.visuals().error_fg_color);
+                }
+                if ui.button(label).clicked() {
                     decision = Some(true);
                 }
                 if ui.button("Cancel").clicked() {

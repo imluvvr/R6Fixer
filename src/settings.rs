@@ -35,6 +35,9 @@ pub struct Settings {
     pub check_for_updates: bool,
     /// Offer GitHub pre-releases as updates too. Off by default: stable releases only.
     pub include_prereleases: bool,
+    /// A Rainbow Six Siege folder (or a library containing it) to look in, for installs the
+    /// launchers do not report. Empty = automatic only.
+    pub game_dir: String,
     /// The stats.cc API key as 0.2.x stored it, in plain text. It is only ever read, to move it
     /// into the secret vault ([`Settings::migrate_legacy_key`]); once moved it is cleared and
     /// no longer written back to the file.
@@ -48,6 +51,7 @@ impl Default for Settings {
             theme: ThemeChoice::default(),
             check_for_updates: true,
             include_prereleases: false,
+            game_dir: String::new(),
             statscc_api_key: String::new(),
         }
     }
@@ -90,6 +94,12 @@ impl Settings {
         if let Ok(json) = serde_json::to_string_pretty(self) {
             let _ = fs::write(path, json);
         }
+    }
+
+    /// The extra game folder as a list (empty when unset).
+    pub fn extra_game_dirs(&self) -> Vec<PathBuf> {
+        let dir = self.game_dir.trim().trim_matches('"');
+        if dir.is_empty() { Vec::new() } else { vec![PathBuf::from(dir)] }
     }
 
     /// A plain-text key left over from 0.2.x that has not been moved into the vault.

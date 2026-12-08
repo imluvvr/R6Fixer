@@ -12,7 +12,7 @@ use r6fixer::bans::{BanReport, BanStatus};
 use r6fixer::gamesettings;
 use r6fixer::paths::Locations;
 use r6fixer::system::network::{self, NetworkMode};
-use r6fixer::system::{cache, compat, drivers, power};
+use r6fixer::system::{cache, compat, drivers, game, multiexe, power};
 use r6fixer::update::{self, Flavor, Update, apply::Downloader, github};
 
 pub enum Event {
@@ -64,6 +64,7 @@ impl Ctx {
 pub struct Snapshot {
     pub api_key: Option<String>,
     pub network_mode: NetworkMode,
+    pub extra_game_dirs: Vec<std::path::PathBuf>,
 }
 
 /// Run `job` on a new thread, logging its start and its one-line summary.
@@ -218,8 +219,29 @@ pub fn set_power_plan(ctx: &Ctx) -> String {
     power::set_high_performance(&|line| ctx.log(line))
 }
 
-pub fn disable_fullscreen_optimizations(ctx: &Ctx) -> String {
-    compat::disable_fullscreen_optimizations(&Locations::from_env(), &|line| ctx.log(line))
+pub fn disable_fullscreen_optimizations(ctx: &Ctx, extra_game_dirs: &[std::path::PathBuf]) -> String {
+    compat::disable_fullscreen_optimizations(&Locations::from_env(), extra_game_dirs, &|line| ctx.log(line))
+}
+
+/// Close the game, unlock and delete `<game folder>\\multiexe` (the staged executable copy that blocks
+/// launching with QB Anti-Cheat errors such as 49666).
+pub fn fix_multiexe(ctx: &Ctx, extra_game_dirs: &[std::path::PathBuf]) -> String {
+    let dirs = game::game_dirs(&Locations::from_env(), extra_game_dirs);
+    if dirs.is_empty() {
+        return "Could not find a Rainbow Six Siege install. Enter the game folder in Game + Caches and try again"
+            .into();
+    }
+    for dir in &dirs {
+        ctx.log(&format!("Game folder: {}", dir.display()));
+    }
+    let targets = multiexe::targets(&dirs);
+    if targets.is_empty() {
+        return format!("No multiexe folder found in {} game folder(s); nothing to fix", dirs.len());
+    }
+    multiexe::stop_game(&|line| ctx.log(line));
+    let outcome = multiexe::fix(&targets, &multiexe::SystemUnlocker, &|line| ctx.log(line));
+    let blockers = if outcome.failed.is_empty() { Vec::new() } else { multiexe::running_launchers() };
+    multiexe::summary(&outcome, &blockers)
 }
 
 pub fn check_driver_updates(ctx: &Ctx) -> String {
@@ -243,7 +265,7 @@ pub fn full_optimization(ctx: &Ctx, snapshot: &Snapshot) -> String {
         ("DirectX shader cache", Box::new(clear_directx_cache)),
         ("Network", Box::new(|| apply_network(ctx, snapshot.network_mode))),
         ("Power plan", Box::new(|| set_power_plan(ctx))),
-        ("Fullscreen optimizations", Box::new(|| disable_fullscreen_optimizations(ctx))),
+        ("Fullscreen optimizations", Box::new(|| disable_fullscreen_optimizations(ctx, &snapshot.extra_game_dirs))),
     ];
     for (name, step) in steps {
         let summary =

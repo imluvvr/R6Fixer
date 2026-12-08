@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Fix multiexe launch error** (Game + Caches). When Siege will not start with a QB Anti-Cheat error such as
+  49666 ("move the current executable before staging"), a leftover `multiexe` folder in the game folder is
+  usually the cause. One button closes the game if it is running, unlocks the folder (clears read-only/system
+  attributes, takes ownership, resets permissions, with Windows' own `rd /s /q` as a last resort) and deletes it.
+  The game recreates the folder on its next start. If something still holds it, the log names the launchers
+  that are running so you know what to close.
+- **Game folder** setting next to it, for installs that are not found automatically.
+
+### Changed
+
+- Finding the game is more thorough, which also benefits **Disable fullscreen optimizations**: besides the
+  default folders it now checks the install locations Ubisoft Connect records, extra Steam libraries, and the
+  game folder you enter.
+
 ## 4.0.0
 
 R6Fixer is now a native Windows app written in Rust. It replaces the Python version (1.x to 3.x) with a
