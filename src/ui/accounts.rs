@@ -46,7 +46,7 @@ impl App {
             .column(Column::exact(70.0))
             .column(Column::remainder().at_least(150.0))
             .header(24.0, |mut header| {
-                for title in ["", "User ID", "Username", "Sources", "Ban status"] {
+                for title in ["", "User ID", "Username", "Sources", "Status"] {
                     header.col(|ui| {
                         ui.strong(title);
                     });

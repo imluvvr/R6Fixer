@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.1.2
+
+### Changed
+
+- Accounts tab: the "Ban status" column is now just **Status**, and an account that is neither banned nor flagged
+  reads **Clean** instead of "Not banned". Accounts stats.cc has never seen still say "Not tracked" and failed
+  lookups say "Lookup failed", since neither is known to be clean.
+
+### Files
+
+| File | What |
+| --- | --- |
+| `R6Fixer-4.1.2-standalone-x64.exe` | Single executable, no install |
+| `R6Fixer-4.1.2-setup-x64.exe` | Installer (per machine, Start menu shortcut, uninstaller). `/S` installs silently |
+| `R6Fixer-4.1.2-x64.msi` | MSI package for managed installs (`msiexec /i ... /qn`) |
+| `SHA256SUMS.txt` | Checksums for the three files above |
+
 ## 4.1.1
 
 ### Changed

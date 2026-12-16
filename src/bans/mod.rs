@@ -29,7 +29,7 @@ impl BanStatus {
             Self::Unknown => "Unknown".into(),
             Self::Banned { reason, .. } if reason.is_empty() => "Banned".into(),
             Self::Banned { reason, .. } => format!("Banned ({reason})"),
-            Self::NotBanned => "Not banned".into(),
+            Self::NotBanned => "Clean".into(),
             Self::Flagged { .. } => "Flagged (third party)".into(),
             Self::NotTracked => "Not tracked".into(),
             Self::Failed(_) => "Lookup failed".into(),
@@ -51,5 +51,23 @@ pub struct BanReport {
 impl BanReport {
     pub fn status_only(status: BanStatus) -> Self {
         Self { status, username: None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_shown_in_the_status_column() {
+        let label = |s: BanStatus| s.label();
+        assert_eq!(label(BanStatus::NotBanned), "Clean");
+        assert_eq!(label(BanStatus::Banned { reason: "cheating".into(), since: None }), "Banned (cheating)");
+        assert_eq!(label(BanStatus::Banned { reason: String::new(), since: None }), "Banned");
+        assert_eq!(label(BanStatus::Flagged { reason: "cheating".into() }), "Flagged (third party)");
+        // Anything we could not establish is not called clean.
+        assert_eq!(label(BanStatus::Unknown), "Unknown");
+        assert_eq!(label(BanStatus::NotTracked), "Not tracked");
+        assert_eq!(label(BanStatus::Failed("boom".into())), "Lookup failed");
     }
 }

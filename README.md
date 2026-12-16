@@ -61,8 +61,9 @@ profiles per request. stats.cc answers without a key today but has announced tha
 mandatory: create a key in their developer dashboard and paste it in **Settings** (or set the
 `STATSCC_API_KEY` environment variable).
 
-A profile counts as **Banned** when it has an active (unexpired) Ubisoft ban. **Flagged** means only a
-third-party provider has banned it. **Not tracked** means stats.cc has never seen the profile.
+The **Status** column shows **Banned** when a profile has an active (unexpired) Ubisoft ban, **Flagged** when only a
+third-party provider has banned it, and **Clean** when neither applies. **Not tracked** means stats.cc has never
+seen the profile, so nothing is known about it.
 
 ## Releasing
 
